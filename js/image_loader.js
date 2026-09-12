@@ -49,21 +49,45 @@ app.registerExtension({
 
 					if (resp.status === 200) {
 						const data = await resp.json();
+						const previousValue = imageWidget.value;
 						imageWidget.options.values = []
 						for (const name of data.images) {
 							imageWidget.options.values.push(name);
 						}
-						if (imageWidget.options.values.length > 0) {
-							imageWidget.value = imageWidget.options.values[0];
+						// Keep the currently selected image if it's still valid for this
+						// subfolder (e.g. a refresh re-querying the same folder), instead of
+						// always jumping to the first file - only fall back when the previous
+						// value is missing or no longer present in the listing.
+						let newValue;
+						if (previousValue && imageWidget.options.values.includes(previousValue)) {
+							newValue = previousValue;
+						}
+						else if (imageWidget.options.values.length > 0) {
+							newValue = imageWidget.options.values[0];
 						}
 						else {
-							imageWidget.value = undefined;
+							newValue = undefined;
 						}
+						imageWidget.value = newValue;
+						// A real UI selection fires LiteGraph's onWidgetChanged lifecycle hook;
+						// setting .value directly here does not. ComfyUI's own "missing media"
+						// validation (which false-positives on this node after a canvas Refresh)
+						// appears to key off that hook rather than the raw value, so replay it
+						// here to make a programmatic restore look like a genuine selection.
+						node.onWidgetChanged?.(imageWidget.name, newValue, previousValue, imageWidget);
 						showImage(imageWidget.value);
 					}
 				}
 
-				getImages(subfolderWidget.value ?? "");
+				// Defer the initial listing until after ComfyUI has restored this node's
+				// saved widget values (subfolder/image) from the workflow. Widgets are
+				// constructed with their default values first, so calling getImages()
+				// synchronously here would query with subfolder="" and, once the response
+				// lands, overwrite the about-to-be-restored image value. This mirrors the
+				// requestAnimationFrame delay already used below for showImage().
+				requestAnimationFrame(() => {
+					getImages(subfolderWidget.value ?? "");
+				});
 
 				const cb = node.callback;
 				imageWidget.callback = function () {

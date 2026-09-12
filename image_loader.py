@@ -12,13 +12,24 @@ import folder_paths
 from server import PromptServer
 
 
+def _list_all_input_images():
+    input_dir = folder_paths.get_input_directory()
+    exts = ('.jpg', '.jpeg', '.png', '.webp')
+    names = set()
+    for root, _dirs, files in os.walk(input_dir):
+        for f in files:
+            if f.lower().endswith(exts):
+                names.add(f)
+    return sorted(names)
+
+
 class ImageLoader:
     @classmethod
     def INPUT_TYPES(s):
         return {
             "required": {
                 "subfolder": ("STRING", {"default": ""}),
-                "image": ([], {"image_upload": True})
+                "image": (_list_all_input_images(), {"image_upload": True})
             }
         }
 
